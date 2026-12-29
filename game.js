@@ -350,7 +350,9 @@ class FresnelGame {
     const level = LEVELS[this.currentLevelIndex];
     const alignPct = Math.round(((this.getInterferenceFactor() + 1) * 0.5) * 100);
     const isCancelLevel = level.id % 2 === 0;
-    const met = isCancelLevel ? alignPct <= 15 : alignPct >= 90;
+    const centerChannel = this.getNarrowChannels().find((c) => c.id === "center");
+    const channelOpen = centerChannel ? !centerChannel.blocked : true;
+    const met = channelOpen && (isCancelLevel ? alignPct <= 15 : alignPct >= 90);
 
     if (met) {
       this.lockTimer += dt;
