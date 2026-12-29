@@ -30,6 +30,7 @@ class FresnelGame {
     this.hudAlignment = document.getElementById("hud-alignment");
     this.hudRipples = document.getElementById("hud-ripples");
     this.hudEnergy = document.getElementById("hud-energy");
+    this.hudFog = document.getElementById("hud-fog");
 
     this.screens = {
       [GAME_STATES.START]: document.getElementById("screen-start"),
@@ -69,6 +70,8 @@ class FresnelGame {
     this.energy = 100;
     this.maxEnergy = 100;
     this.levelTimeRemaining = 90;
+    this.fogDensity = 0.25;
+    this.fogIntensity = 0.4;
 
     this.bindEvents();
     this.resizeCanvas();
@@ -284,6 +287,10 @@ class FresnelGame {
     const energyPct = Math.round(this.energy);
     this.hudEnergy.textContent = `${energyPct}%`;
     this.hudEnergy.style.color = energyPct < 25 ? "#f87171" : energyPct < 50 ? "#fbbf24" : "#34d399";
+
+    const fogPct = Math.round(this.fogDensity * 100);
+    this.hudFog.textContent = fogPct >= 55 ? `HIGH (${fogPct}%)` : `LOW (${fogPct}%)`;
+    this.hudFog.style.color = fogPct >= 55 ? "#fbbf24" : "#94a3b8";
   }
 
   consumeEnergy(amount) {
@@ -316,6 +323,8 @@ class FresnelGame {
     if (this.state !== GAME_STATES.PLAYING) return;
 
     this.elapsedTime += dt;
+    this.fogDensity = 0.25 + 0.35 * (0.5 + 0.5 * Math.sin(this.animTime * 0.25 + this.currentLevelIndex));
+    this.fogIntensity = 0.3 + this.fogDensity * 0.6;
     this.levelTimeRemaining = Math.max(0, this.levelTimeRemaining - dt);
     if (this.levelTimeRemaining <= 0) {
       this.setState(GAME_STATES.GAME_OVER);
@@ -457,6 +466,7 @@ class FresnelGame {
     this.renderOpticalNodes(ctx);
     this.renderOpticalElements(ctx);
     this.renderPlayer(ctx);
+    this.renderSeaFog(ctx);
 
     if (this.state === GAME_STATES.PLAYING || this.state === GAME_STATES.PAUSED) {
       const level = LEVELS[this.currentLevelIndex];
@@ -471,6 +481,12 @@ class FresnelGame {
         ctx.font = "700 13px Segoe UI, sans-serif";
         ctx.textAlign = "center";
         ctx.fillText("LOW ENERGY WARNING — RECOVERING", this.width * 0.5, 86);
+        ctx.textAlign = "left";
+      } else if (this.fogDensity >= 0.55) {
+        ctx.fillStyle = "rgba(251, 191, 36, 0.92)";
+        ctx.font = "700 13px Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("SEA FOG WARNING — REDUCED OPTICAL VISIBILITY", this.width * 0.5, 86);
         ctx.textAlign = "left";
       }
 
@@ -494,6 +510,27 @@ class FresnelGame {
       );
       ctx.textAlign = "left";
     }
+  }
+
+  renderSeaFog(ctx) {
+    const w = this.width;
+    const h = this.height;
+    ctx.save();
+    // Overall optical visibility haze
+    ctx.fillStyle = `rgba(148, 163, 184, ${this.fogDensity * 0.22})`;
+    ctx.fillRect(0, 0, w, h);
+
+    // Animated moving sea-fog bands
+    for (let i = 0; i < 4; i++) {
+      const bandY = h * (0.24 + i * 0.16);
+      const drift = ((this.animTime * (18 + i * 7)) % (w + 360)) - 180;
+      const grad = ctx.createRadialGradient(drift, bandY, 20, drift, bandY, 220);
+      grad.addColorStop(0, `rgba(203, 213, 225, ${this.fogIntensity * 0.28})`);
+      grad.addColorStop(1, "rgba(203, 213, 225, 0)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, bandY - 120, w, 240);
+    }
+    ctx.restore();
   }
 
   renderOceanAndSky(ctx) {
