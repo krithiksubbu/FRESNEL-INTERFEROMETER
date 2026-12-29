@@ -28,6 +28,7 @@ class FresnelGame {
     this.hudScore = document.getElementById("hud-score");
     this.hudTimer = document.getElementById("hud-timer");
     this.hudAlignment = document.getElementById("hud-alignment");
+    this.hudRipples = document.getElementById("hud-ripples");
 
     this.screens = {
       [GAME_STATES.START]: document.getElementById("screen-start"),
@@ -267,6 +268,10 @@ class FresnelGame {
     this.hudAlignment.textContent = `${alignPct}%`;
     this.hudAlignment.style.color =
       alignPct >= 85 ? "#34d399" : alignPct < 35 ? "#f87171" : "#fbbf24";
+
+    const overlaps = this.getOverlappingRipples();
+    this.hudRipples.textContent = overlaps.cancelReady ? `${overlaps.count} (CANCEL)` : `${overlaps.count}`;
+    this.hudRipples.style.color = overlaps.cancelReady ? "#f87171" : "#38bdf8";
   }
 
   formatTime(seconds) {
@@ -561,18 +566,64 @@ class FresnelGame {
     return Math.cos(phase); // +1 constructive, -1 destructive cancellation
   }
 
+  getRippleSources() {
+    const w = this.width;
+    const cy = this.height * 0.5;
+    const sources = [{ x: w * 0.16, y: cy, strength: 1.0, radius: 130 }];
+    if (this.currentLevelIndex >= 1) {
+      sources.push({ x: w * 0.16, y: cy + 95, strength: 0.85, radius: 120 });
+    }
+    return sources;
+  }
+
+  getOverlappingRipples() {
+    const sources = this.getRippleSources();
+    const splitters = this.optics.filter((o) => o.type === "splitter");
+    let count = 0;
+    let cancelReady = false;
+
+    for (const src of sources) {
+      for (const sp of splitters) {
+        const d = Math.hypot(sp.x - src.x, sp.y - src.y);
+        if (d < src.radius + sp.radius + 90) {
+          count++;
+        }
+      }
+    }
+
+    if (this.getInterferenceFactor() < -0.3) {
+      cancelReady = true;
+    }
+    return { count, cancelReady };
+  }
+
   renderOpticalNodes(ctx) {
     const w = this.width;
     const cy = this.height * 0.5;
     const factor = this.getInterferenceFactor();
 
-    // Node A: Coherent Source
-    this.drawNode(ctx, w * 0.16, cy, "SOURCE", "#38bdf8", 1);
+    // Multiple Ripple Sources
+    const sources = this.getRippleSources();
+    sources.forEach((src, idx) => {
+      this.drawNode(ctx, src.x, src.y, idx === 0 ? "SOURCE A" : "SOURCE B", "#38bdf8", src.strength);
+    });
 
     // Node B: Detector (bright on constructive, dim on cancellation)
     const detColor = factor > 0.75 ? "#34d399" : factor < -0.3 ? "#f87171" : "#fbbf24";
     this.drawNode(ctx, w * 0.84, cy, "DETECTOR", detColor, Math.max(0.2, (factor + 1) * 0.5));
     this.renderInterferenceRipples(ctx, w * 0.84, cy, factor, detColor);
+
+    // Visual feedback for cancellation opportunities
+    if (factor < -0.3) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(248, 113, 113, 0.75)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.arc(w * 0.84, cy, 42, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   renderInterferenceRipples(ctx, x, y, factor, color) {
