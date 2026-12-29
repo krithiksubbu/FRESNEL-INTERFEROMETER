@@ -4,6 +4,7 @@ const GAME_STATES = {
   START: "start",
   PLAYING: "playing",
   PAUSED: "paused",
+  LEVEL_COMPLETE: "level_complete",
   WIN: "win",
   GAME_OVER: "gameover",
 };
@@ -31,10 +32,13 @@ class FresnelGame {
     this.screens = {
       [GAME_STATES.START]: document.getElementById("screen-start"),
       [GAME_STATES.PAUSED]: document.getElementById("screen-pause"),
+      [GAME_STATES.LEVEL_COMPLETE]: document.getElementById("screen-level-complete"),
       [GAME_STATES.WIN]: document.getElementById("screen-win"),
       [GAME_STATES.GAME_OVER]: document.getElementById("screen-gameover"),
     };
 
+    this.levelCompleteTitleEl = document.getElementById("level-complete-title");
+    this.levelCompleteScoreEl = document.getElementById("level-complete-score");
     this.winScoreEl = document.getElementById("win-score");
     this.winTimeEl = document.getElementById("win-time");
     this.gameoverScoreEl = document.getElementById("gameover-score");
@@ -76,6 +80,14 @@ class FresnelGame {
 
     document.getElementById("btn-restart-hud").addEventListener("click", () => this.restartGame());
     document.getElementById("btn-restart-pause").addEventListener("click", () => this.restartGame());
+    document.getElementById("btn-continue-level").addEventListener("click", () => {
+      this.loadLevel(this.currentLevelIndex + 1);
+      this.setState(GAME_STATES.PLAYING);
+    });
+    document.getElementById("btn-restart-level").addEventListener("click", () => {
+      this.loadLevel(this.currentLevelIndex);
+      this.setState(GAME_STATES.PLAYING);
+    });
     document.getElementById("btn-restart-win").addEventListener("click", () => this.restartGame());
     document.getElementById("btn-restart-gameover").addEventListener("click", () => this.restartGame());
 
@@ -161,13 +173,24 @@ class FresnelGame {
   initOpticsLayout() {
     const w = this.width;
     const cy = this.height * 0.5;
+    const isLevel2Plus = this.currentLevelIndex >= 1;
     this.optics = [
       { id: "lens", type: "lens", x: w * 0.28, y: cy, radius: 34, angle: 0 },
       { id: "splitter", type: "splitter", x: w * 0.44, y: cy, radius: 36, angle: -Math.PI / 4 },
-      { id: "prism-1", type: "prism", x: w * 0.56, y: cy - 110, radius: 32, angle: 0 },
-      { id: "prism-2", type: "prism", x: w * 0.72, y: cy - 110, radius: 32, angle: 0.2 },
+      { id: "prism-1", type: "prism", x: w * 0.56, y: cy - 110, radius: 32, angle: isLevel2Plus ? 0.45 : 0 },
+      { id: "prism-2", type: "prism", x: w * 0.72, y: cy - 110, radius: 32, angle: isLevel2Plus ? -0.35 : 0.2 },
       { id: "mirror", type: "mirror", x: w * 0.72, y: cy, radius: 36, angle: -Math.PI / 6 },
     ];
+    if (isLevel2Plus) {
+      this.optics.push({
+        id: "splitter-2",
+        type: "splitter",
+        x: w * 0.36,
+        y: cy + 95,
+        radius: 34,
+        angle: Math.PI / 4,
+      });
+    }
     this.selectedOptic = null;
     this.hoveredOptic = null;
   }
@@ -194,7 +217,10 @@ class FresnelGame {
     const showHud = newState === GAME_STATES.PLAYING || newState === GAME_STATES.PAUSED;
     this.hud.classList.toggle("hidden", !showHud);
 
-    if (newState === GAME_STATES.WIN) {
+    if (newState === GAME_STATES.LEVEL_COMPLETE) {
+      this.levelCompleteTitleEl.textContent = `LEVEL ${this.currentLevelIndex + 1} COMPLETE`;
+      this.levelCompleteScoreEl.textContent = this.score;
+    } else if (newState === GAME_STATES.WIN) {
       this.winScoreEl.textContent = this.score;
       this.winTimeEl.textContent = this.formatTime(this.elapsedTime);
     } else if (newState === GAME_STATES.GAME_OVER) {
@@ -284,7 +310,7 @@ class FresnelGame {
       if (this.lockTimer >= 1.2) {
         this.score += 250;
         if (this.currentLevelIndex + 1 < LEVELS.length) {
-          this.loadLevel(this.currentLevelIndex + 1);
+          this.setState(GAME_STATES.LEVEL_COMPLETE);
         } else {
           this.setState(GAME_STATES.WIN);
         }
@@ -432,11 +458,12 @@ class FresnelGame {
     const w = this.width;
     const h = this.height;
 
-    // Stormy coastal sky
+    // Stormy coastal sky (shifts palette per level)
+    const isLevel2Plus = this.currentLevelIndex >= 1;
     const skyGrad = ctx.createLinearGradient(0, 0, 0, h * 0.72);
-    skyGrad.addColorStop(0, "#040812");
-    skyGrad.addColorStop(0.6, "#0b172a");
-    skyGrad.addColorStop(1, "#132945");
+    skyGrad.addColorStop(0, isLevel2Plus ? "#031014" : "#040812");
+    skyGrad.addColorStop(0.6, isLevel2Plus ? "#082229" : "#0b172a");
+    skyGrad.addColorStop(1, isLevel2Plus ? "#0f3842" : "#132945");
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, w, h);
 
