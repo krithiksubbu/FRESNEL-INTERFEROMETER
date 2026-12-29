@@ -742,34 +742,62 @@ class FresnelGame {
     ctx.restore();
   }
 
-  renderWaterChannels(ctx) {
+  getNarrowChannels() {
     const w = this.width;
-    const h = this.height;
-    const cy = h * 0.5;
+    const cy = this.height * 0.5;
+    const channels = [
+      { id: "upper", x1: w * 0.44, y1: cy - 110, x2: w * 0.72, y2: cy - 110, width: 14 },
+      { id: "center", x1: w * 0.16, y1: cy, x2: w * 0.84, y2: cy, width: 16 },
+      { id: "lower", x1: w * 0.16, y1: cy + 95, x2: w * 0.72, y2: cy + 95, width: 14 },
+    ];
+
+    return channels.map((ch) => {
+      let blocked = false;
+      for (const opt of this.optics) {
+        const onY = Math.abs(opt.y - ch.y1) < 22;
+        const onX = opt.x >= ch.x1 && opt.x <= ch.x2;
+        if (onY && onX && opt.type === "mirror" && Math.abs(Math.sin(opt.angle)) > 0.75) {
+          blocked = true;
+          break;
+        }
+      }
+      return { ...ch, blocked };
+    });
+  }
+
+  renderWaterChannels(ctx) {
+    const channels = this.getNarrowChannels();
+    const shimmer = (this.animTime * 65) % 36;
 
     ctx.save();
-    // Main horizontal & branched water channels on the optical bench
-    ctx.strokeStyle = "rgba(14, 116, 144, 0.45)";
-    ctx.lineWidth = 18;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(w * 0.14, cy);
-    ctx.lineTo(w * 0.86, cy);
-    ctx.moveTo(w * 0.48, cy);
-    ctx.lineTo(w * 0.48, cy - 110);
-    ctx.lineTo(w * 0.72, cy - 110);
-    ctx.stroke();
+    for (const ch of channels) {
+      // Channel boundaries
+      ctx.strokeStyle = ch.blocked ? "rgba(248, 113, 113, 0.45)" : "rgba(14, 116, 144, 0.55)";
+      ctx.lineWidth = ch.width;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(ch.x1, ch.y1);
+      ctx.lineTo(ch.x2, ch.y2);
+      ctx.stroke();
 
-    // Animated water ripple highlight
-    const shimmer = (this.animTime * 60) % 40;
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
-    ctx.lineWidth = 2;
-    ctx.setLineDash([12, 28]);
-    ctx.lineDashOffset = -shimmer;
-    ctx.beginPath();
-    ctx.moveTo(w * 0.14, cy);
-    ctx.lineTo(w * 0.86, cy);
-    ctx.stroke();
+      // Water-flow ripple feedback (animated when open, static/red when blocked)
+      ctx.strokeStyle = ch.blocked ? "rgba(248, 113, 113, 0.8)" : "rgba(56, 189, 248, 0.55)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash(ch.blocked ? [4, 8] : [12, 24]);
+      ctx.lineDashOffset = ch.blocked ? 0 : -shimmer;
+      ctx.beginPath();
+      ctx.moveTo(ch.x1, ch.y1);
+      ctx.lineTo(ch.x2, ch.y2);
+      ctx.stroke();
+
+      if (ch.blocked) {
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#f87171";
+        ctx.font = "700 10px Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("CHANNEL BLOCKED", (ch.x1 + ch.x2) * 0.5, ch.y1 - 12);
+      }
+    }
     ctx.restore();
   }
 
