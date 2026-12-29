@@ -26,6 +26,7 @@ class FresnelGame {
     this.hudLevel = document.getElementById("hud-level");
     this.hudScore = document.getElementById("hud-score");
     this.hudTimer = document.getElementById("hud-timer");
+    this.hudAlignment = document.getElementById("hud-alignment");
 
     this.screens = {
       [GAME_STATES.START]: document.getElementById("screen-start"),
@@ -161,8 +162,9 @@ class FresnelGame {
     const cy = this.height * 0.5;
     this.optics = [
       { id: "lens", type: "lens", x: w * 0.28, y: cy, radius: 34, angle: 0 },
-      { id: "splitter", type: "splitter", x: w * 0.48, y: cy, radius: 36, angle: -Math.PI / 4 },
-      { id: "prism", type: "prism", x: w * 0.64, y: cy - 110, radius: 32, angle: 0 },
+      { id: "splitter", type: "splitter", x: w * 0.44, y: cy, radius: 36, angle: -Math.PI / 4 },
+      { id: "prism-1", type: "prism", x: w * 0.56, y: cy - 110, radius: 32, angle: 0 },
+      { id: "prism-2", type: "prism", x: w * 0.72, y: cy - 110, radius: 32, angle: 0.2 },
       { id: "mirror", type: "mirror", x: w * 0.72, y: cy, radius: 36, angle: -Math.PI / 6 },
     ];
     this.selectedOptic = null;
@@ -232,6 +234,11 @@ class FresnelGame {
     this.hudLevel.textContent = `${this.currentLevelIndex + 1} / ${LEVELS.length}`;
     this.hudScore.textContent = this.score;
     this.hudTimer.textContent = this.formatTime(this.elapsedTime);
+
+    const alignPct = Math.round(((this.getInterferenceFactor() + 1) * 0.5) * 100);
+    this.hudAlignment.textContent = `${alignPct}%`;
+    this.hudAlignment.style.color =
+      alignPct >= 85 ? "#34d399" : alignPct < 35 ? "#f87171" : "#fbbf24";
   }
 
   formatTime(seconds) {
@@ -492,9 +499,10 @@ class FresnelGame {
   }
 
   getInterferenceFactor() {
-    const prism = this.optics.find((o) => o.type === "prism");
+    const prisms = this.optics.filter((o) => o.type === "prism");
     const mirror = this.optics.find((o) => o.type === "mirror");
-    const phase = (prism ? prism.angle * 2 : 0) + (mirror ? (mirror.angle + Math.PI / 6) * 2 : 0);
+    const prismPhase = prisms.reduce((acc, p) => acc + p.angle * 1.5, 0);
+    const phase = prismPhase + (mirror ? (mirror.angle + Math.PI / 6) * 2 : 0);
     return Math.cos(phase); // +1 constructive, -1 destructive cancellation
   }
 
@@ -544,14 +552,17 @@ class FresnelGame {
     const factor = this.getInterferenceFactor();
 
     const splitter = this.optics.find((o) => o.type === "splitter");
-    const prism = this.optics.find((o) => o.type === "prism");
+    const prism1 = this.optics.find((o) => o.id === "prism-1");
+    const prism2 = this.optics.find((o) => o.id === "prism-2");
     const mirror = this.optics.find((o) => o.type === "mirror");
 
     const srcX = w * 0.16;
-    const splitX = splitter ? splitter.x : w * 0.48;
+    const splitX = splitter ? splitter.x : w * 0.44;
     const splitY = splitter ? splitter.y : cy;
-    const prismX = prism ? prism.x : w * 0.64;
-    const prismY = prism ? prism.y : cy - 110;
+    const p1X = prism1 ? prism1.x : w * 0.56;
+    const p1Y = prism1 ? prism1.y : cy - 110;
+    const p2X = prism2 ? prism2.x : w * 0.72;
+    const p2Y = prism2 ? prism2.y : cy - 110;
     const mirX = mirror ? mirror.x : w * 0.72;
     const mirY = mirror ? mirror.y : cy;
     const detX = w * 0.84;
@@ -559,10 +570,22 @@ class FresnelGame {
     // Path 1: Direct reference wave
     this.drawDirectionalWave(ctx, srcX, cy, detX, cy, "#38bdf8", 0.8);
 
-    // Path 2: Split wave -> Prism -> Mirror -> Detector
-    this.drawDirectionalWave(ctx, splitX, splitY, splitX, prismY, "#34d399", 0.7);
-    this.drawDirectionalWave(ctx, splitX, prismY, prismX, prismY, "#34d399", 0.7);
-    this.drawDirectionalWave(ctx, prismX, prismY, mirX, mirY, "#c4b5fd", 0.7);
+    // Path 2: Split wave -> Prism 1 -> Prism 2 -> Mirror -> Detector
+    this.drawDirectionalWave(ctx, splitX, splitY, splitX, p1Y, "#34d399", 0.7);
+    this.drawDirectionalWave(ctx, splitX, p1Y, p1X, p1Y, "#34d399", 0.7);
+    this.drawDirectionalWave(ctx, p1X, p1Y, p2X, p2Y, "#c4b5fd", 0.75);
+    this.drawDirectionalWave(ctx, p2X, p2Y, mirX, mirY, "#c4b5fd", 0.75);
+
+    // Beam-splitting pulse animation at splitter
+    const pulseR = 10 + ((this.animTime * 24) % 18);
+    ctx.save();
+    ctx.strokeStyle = "#34d399";
+    ctx.globalAlpha = Math.max(0, 0.7 - (pulseR - 10) / 24);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(splitX, splitY, pulseR, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
 
     // Combined interference output
     const outAlpha = Math.max(0.12, (factor + 1) * 0.5);
