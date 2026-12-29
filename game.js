@@ -29,6 +29,7 @@ class FresnelGame {
     this.hudTimer = document.getElementById("hud-timer");
     this.hudAlignment = document.getElementById("hud-alignment");
     this.hudRipples = document.getElementById("hud-ripples");
+    this.hudEnergy = document.getElementById("hud-energy");
 
     this.screens = {
       [GAME_STATES.START]: document.getElementById("screen-start"),
@@ -65,6 +66,8 @@ class FresnelGame {
     this.hoveredOptic = null;
     this.isDraggingOptic = false;
     this.moveFeedback = { valid: true, message: "" };
+    this.energy = 100;
+    this.maxEnergy = 100;
 
     this.bindEvents();
     this.resizeCanvas();
@@ -99,8 +102,8 @@ class FresnelGame {
           this.togglePause();
         }
       } else if (this.state === GAME_STATES.PLAYING && this.selectedOptic) {
-        if (e.key === "q" || e.key === "Q") this.selectedOptic.angle -= 0.15;
-        if (e.key === "e" || e.key === "E") this.selectedOptic.angle += 0.15;
+        if ((e.key === "q" || e.key === "Q") && this.consumeEnergy(2.5)) this.selectedOptic.angle -= 0.15;
+        if ((e.key === "e" || e.key === "E") && this.consumeEnergy(2.5)) this.selectedOptic.angle += 0.15;
       }
     });
 
@@ -139,7 +142,9 @@ class FresnelGame {
       (e) => {
         if (this.state !== GAME_STATES.PLAYING || !this.selectedOptic) return;
         e.preventDefault();
-        this.selectedOptic.angle += Math.sign(e.deltaY) * 0.1;
+        if (this.consumeEnergy(1.5)) {
+          this.selectedOptic.angle += Math.sign(e.deltaY) * 0.1;
+        }
       },
       { passive: false }
     );
@@ -252,6 +257,7 @@ class FresnelGame {
   loadLevel(index) {
     this.currentLevelIndex = index;
     this.lockTimer = 0;
+    this.energy = this.maxEnergy;
     const bounds = this.getChamberBounds();
     this.player.x = bounds.left + 60;
     this.player.y = (bounds.top + bounds.bottom) * 0.5;
@@ -272,6 +278,16 @@ class FresnelGame {
     const overlaps = this.getOverlappingRipples();
     this.hudRipples.textContent = overlaps.cancelReady ? `${overlaps.count} (CANCEL)` : `${overlaps.count}`;
     this.hudRipples.style.color = overlaps.cancelReady ? "#f87171" : "#38bdf8";
+
+    const energyPct = Math.round(this.energy);
+    this.hudEnergy.textContent = `${energyPct}%`;
+    this.hudEnergy.style.color = energyPct < 25 ? "#f87171" : energyPct < 50 ? "#fbbf24" : "#34d399";
+  }
+
+  consumeEnergy(amount) {
+    if (this.energy < amount) return false;
+    this.energy = Math.max(0, this.energy - amount);
+    return true;
   }
 
   formatTime(seconds) {
@@ -298,6 +314,7 @@ class FresnelGame {
     if (this.state !== GAME_STATES.PLAYING) return;
 
     this.elapsedTime += dt;
+    this.energy = Math.min(this.maxEnergy, this.energy + dt * 4.5);
     this.updatePlayer(dt);
     this.updateSelectedSplitter(dt);
     this.checkInterferenceObjective(dt);
@@ -313,7 +330,8 @@ class FresnelGame {
     if (met) {
       this.lockTimer += dt;
       if (this.lockTimer >= 1.2) {
-        this.score += 250;
+        const energyBonus = Math.round(this.energy * 2);
+        this.score += 250 + energyBonus;
         if (this.currentLevelIndex + 1 < LEVELS.length) {
           this.setState(GAME_STATES.LEVEL_COMPLETE);
         } else {
@@ -361,6 +379,10 @@ class FresnelGame {
     }
 
     if (inBounds && !overlaps) {
+      if (!this.consumeEnergy(0.4)) {
+        this.moveFeedback = { valid: false, message: "LOW ENERGY" };
+        return;
+      }
       splitter.x = targetX;
       splitter.y = targetY;
       this.moveFeedback = { valid: true, message: "VALID" };
@@ -436,6 +458,14 @@ class FresnelGame {
       ctx.fillStyle = "rgba(226, 232, 240, 0.78)";
       ctx.font = "600 14px Segoe UI, sans-serif";
       ctx.fillText(`LEVEL ${level.id}: ${level.name.toUpperCase()}  —  ${objText}`, 24, this.height - 24);
+
+      if (this.energy < 25) {
+        ctx.fillStyle = "rgba(248, 113, 113, 0.92)";
+        ctx.font = "700 13px Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("LOW ENERGY WARNING — RECOVERING", this.width * 0.5, 86);
+        ctx.textAlign = "left";
+      }
 
       if (level.id === 1) {
         ctx.fillStyle = "rgba(56, 189, 248, 0.92)";
