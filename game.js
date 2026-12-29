@@ -266,10 +266,14 @@ class FresnelGame {
   }
 
   initAudio() {
-    if (this.audioCtx) return;
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
-    this.audioCtx = new AudioCtx();
+    if (!this.audioCtx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      this.audioCtx = new AudioCtx();
+    }
+    if (this.audioCtx.state === "suspended") {
+      this.audioCtx.resume();
+    }
   }
 
   playTone(freq, duration = 0.08, type = "sine") {
@@ -703,7 +707,11 @@ class FresnelGame {
     ctx.strokeStyle = "#334155";
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.roundRect(padX, topY, chamberW, chamberH, 16);
+    if (typeof ctx.roundRect === "function") {
+      ctx.roundRect(padX, topY, chamberW, chamberH, 16);
+    } else {
+      ctx.rect(padX, topY, chamberW, chamberH);
+    }
     ctx.fill();
     ctx.stroke();
 
