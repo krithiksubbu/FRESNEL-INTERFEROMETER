@@ -49,6 +49,7 @@ class FresnelGame {
     this.lightningAlpha = 0;
     this.nextLightningIn = 3.5;
     this.lightningBolt = [];
+    this.lockTimer = 0;
 
     // Player & controls
     this.keys = new Set();
@@ -223,6 +224,7 @@ class FresnelGame {
 
   loadLevel(index) {
     this.currentLevelIndex = index;
+    this.lockTimer = 0;
     const bounds = this.getChamberBounds();
     this.player.x = bounds.left + 60;
     this.player.y = (bounds.top + bounds.bottom) * 0.5;
@@ -267,7 +269,29 @@ class FresnelGame {
     this.elapsedTime += dt;
     this.updatePlayer(dt);
     this.updateSelectedSplitter(dt);
+    this.checkInterferenceObjective(dt);
     this.updateHud();
+  }
+
+  checkInterferenceObjective(dt) {
+    const level = LEVELS[this.currentLevelIndex];
+    const alignPct = Math.round(((this.getInterferenceFactor() + 1) * 0.5) * 100);
+    const isCancelLevel = level.id % 2 === 0;
+    const met = isCancelLevel ? alignPct <= 15 : alignPct >= 90;
+
+    if (met) {
+      this.lockTimer += dt;
+      if (this.lockTimer >= 1.2) {
+        this.score += 250;
+        if (this.currentLevelIndex + 1 < LEVELS.length) {
+          this.loadLevel(this.currentLevelIndex + 1);
+        } else {
+          this.setState(GAME_STATES.WIN);
+        }
+      }
+    } else {
+      this.lockTimer = Math.max(0, this.lockTimer - dt * 2);
+    }
   }
 
   updateSelectedSplitter(dt) {
@@ -376,9 +400,11 @@ class FresnelGame {
 
     if (this.state === GAME_STATES.PLAYING || this.state === GAME_STATES.PAUSED) {
       const level = LEVELS[this.currentLevelIndex];
+      const isCancel = level.id % 2 === 0;
+      const objText = isCancel ? "OBJECTIVE: DESTRUCTIVE CANCELLATION (<=15%)" : "OBJECTIVE: CONSTRUCTIVE LOCK (>=90%)";
       ctx.fillStyle = "rgba(226, 232, 240, 0.78)";
       ctx.font = "600 14px Segoe UI, sans-serif";
-      ctx.fillText(`LEVEL ${level.id}: ${level.name.toUpperCase()}`, 24, this.height - 24);
+      ctx.fillText(`LEVEL ${level.id}: ${level.name.toUpperCase()}  —  ${objText}`, 24, this.height - 24);
 
       if (level.id === 1) {
         ctx.fillStyle = "rgba(56, 189, 248, 0.92)";
@@ -499,10 +525,12 @@ class FresnelGame {
   }
 
   getInterferenceFactor() {
+    const splitter = this.optics.find((o) => o.type === "splitter");
     const prisms = this.optics.filter((o) => o.type === "prism");
     const mirror = this.optics.find((o) => o.type === "mirror");
+    const pathOffset = splitter ? (splitter.x - this.width * 0.44) * 0.015 : 0;
     const prismPhase = prisms.reduce((acc, p) => acc + p.angle * 1.5, 0);
-    const phase = prismPhase + (mirror ? (mirror.angle + Math.PI / 6) * 2 : 0);
+    const phase = pathOffset + prismPhase + (mirror ? (mirror.angle + Math.PI / 6) * 2 : 0);
     return Math.cos(phase); // +1 constructive, -1 destructive cancellation
   }
 
@@ -517,6 +545,22 @@ class FresnelGame {
     // Node B: Detector (bright on constructive, dim on cancellation)
     const detColor = factor > 0.75 ? "#34d399" : factor < -0.3 ? "#f87171" : "#fbbf24";
     this.drawNode(ctx, w * 0.84, cy, "DETECTOR", detColor, Math.max(0.2, (factor + 1) * 0.5));
+    this.renderInterferenceRipples(ctx, w * 0.84, cy, factor, detColor);
+  }
+
+  renderInterferenceRipples(ctx, x, y, factor, color) {
+    ctx.save();
+    const rings = 3;
+    for (let i = 0; i < rings; i++) {
+      const r = 22 + ((this.animTime * 36 + i * 16) % 48);
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = Math.max(0, (1 - (r - 22) / 48) * (0.35 + Math.abs(factor) * 0.45));
+      ctx.lineWidth = factor > 0.75 ? 2.5 : 1.5;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   drawNode(ctx, x, y, label, color, intensity) {
