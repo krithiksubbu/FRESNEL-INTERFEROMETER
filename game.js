@@ -68,6 +68,7 @@ class FresnelGame {
     this.moveFeedback = { valid: true, message: "" };
     this.energy = 100;
     this.maxEnergy = 100;
+    this.levelTimeRemaining = 90;
 
     this.bindEvents();
     this.resizeCanvas();
@@ -258,6 +259,7 @@ class FresnelGame {
     this.currentLevelIndex = index;
     this.lockTimer = 0;
     this.energy = this.maxEnergy;
+    this.levelTimeRemaining = LEVELS[index].timeLimit;
     const bounds = this.getChamberBounds();
     this.player.x = bounds.left + 60;
     this.player.y = (bounds.top + bounds.bottom) * 0.5;
@@ -268,7 +270,7 @@ class FresnelGame {
   updateHud() {
     this.hudLevel.textContent = `${this.currentLevelIndex + 1} / ${LEVELS.length}`;
     this.hudScore.textContent = this.score;
-    this.hudTimer.textContent = this.formatTime(this.elapsedTime);
+    this.hudTimer.textContent = this.formatTime(this.levelTimeRemaining);
 
     const alignPct = Math.round(((this.getInterferenceFactor() + 1) * 0.5) * 100);
     this.hudAlignment.textContent = `${alignPct}%`;
@@ -314,6 +316,11 @@ class FresnelGame {
     if (this.state !== GAME_STATES.PLAYING) return;
 
     this.elapsedTime += dt;
+    this.levelTimeRemaining = Math.max(0, this.levelTimeRemaining - dt);
+    if (this.levelTimeRemaining <= 0) {
+      this.setState(GAME_STATES.GAME_OVER);
+      return;
+    }
     this.energy = Math.min(this.maxEnergy, this.energy + dt * 4.5);
     this.updatePlayer(dt);
     this.updateSelectedSplitter(dt);
@@ -603,6 +610,9 @@ class FresnelGame {
     if (this.currentLevelIndex >= 1) {
       sources.push({ x: w * 0.16, y: cy + 95, strength: 0.85, radius: 120 });
     }
+    if (this.currentLevelIndex >= 2) {
+      sources.push({ x: w * 0.16, y: cy - 110, strength: 0.75, radius: 115 });
+    }
     return sources;
   }
 
@@ -634,14 +644,21 @@ class FresnelGame {
 
     // Multiple Ripple Sources
     const sources = this.getRippleSources();
+    const labels = ["SOURCE A", "SOURCE B", "SOURCE C"];
     sources.forEach((src, idx) => {
-      this.drawNode(ctx, src.x, src.y, idx === 0 ? "SOURCE A" : "SOURCE B", "#38bdf8", src.strength);
+      this.drawNode(ctx, src.x, src.y, labels[idx] || `SOURCE ${idx + 1}`, "#38bdf8", src.strength);
     });
 
-    // Node B: Detector (bright on constructive, dim on cancellation)
+    // Primary Detector
     const detColor = factor > 0.75 ? "#34d399" : factor < -0.3 ? "#f87171" : "#fbbf24";
-    this.drawNode(ctx, w * 0.84, cy, "DETECTOR", detColor, Math.max(0.2, (factor + 1) * 0.5));
+    this.drawNode(ctx, w * 0.84, cy, "DETECTOR A", detColor, Math.max(0.2, (factor + 1) * 0.5));
     this.renderInterferenceRipples(ctx, w * 0.84, cy, factor, detColor);
+
+    // Secondary Cancellation Target on Level 3+
+    if (this.currentLevelIndex >= 2) {
+      this.drawNode(ctx, w * 0.84, cy + 95, "DETECTOR B", detColor, Math.max(0.2, (factor + 1) * 0.5));
+      this.renderInterferenceRipples(ctx, w * 0.84, cy + 95, factor, detColor);
+    }
 
     // Visual feedback for cancellation opportunities
     if (factor < -0.3) {
