@@ -72,6 +72,8 @@ class FresnelGame {
     this.levelTimeRemaining = 90;
     this.fogDensity = 0.25;
     this.fogIntensity = 0.4;
+    this.playerHistory = [];
+    this.shadow = { x: 0, y: 0, radius: 13, active: false };
 
     this.bindEvents();
     this.resizeCanvas();
@@ -104,6 +106,10 @@ class FresnelGame {
       if (e.key === "Escape" || e.key === "p" || e.key === "P") {
         if (this.state === GAME_STATES.PLAYING || this.state === GAME_STATES.PAUSED) {
           this.togglePause();
+        }
+      } else if (e.key === "r" || e.key === "R") {
+        if (this.state === GAME_STATES.PLAYING || this.state === GAME_STATES.GAME_OVER) {
+          this.restartGame();
         }
       } else if (this.state === GAME_STATES.PLAYING && this.selectedOptic) {
         if ((e.key === "q" || e.key === "Q") && this.consumeEnergy(2.5)) this.selectedOptic.angle -= 0.15;
@@ -263,6 +269,8 @@ class FresnelGame {
     this.lockTimer = 0;
     this.energy = this.maxEnergy;
     this.levelTimeRemaining = LEVELS[index].timeLimit;
+    this.playerHistory = [];
+    this.shadow.active = false;
     const bounds = this.getChamberBounds();
     this.player.x = bounds.left + 60;
     this.player.y = (bounds.top + bounds.bottom) * 0.5;
@@ -332,6 +340,7 @@ class FresnelGame {
     }
     this.energy = Math.min(this.maxEnergy, this.energy + dt * 4.5);
     this.updatePlayer(dt);
+    this.updateShadow();
     this.updateSelectedSplitter(dt);
     this.checkInterferenceObjective(dt);
     this.updateHud();
@@ -439,6 +448,37 @@ class FresnelGame {
         this.player.y += (oy / dist) * push;
       }
     }
+
+    // Record player movement history
+    this.playerHistory.push({ t: this.elapsedTime, x: this.player.x, y: this.player.y });
+    const cutoff = this.elapsedTime - 4.0;
+    while (this.playerHistory.length > 0 && this.playerHistory[0].t < cutoff) {
+      this.playerHistory.shift();
+    }
+  }
+
+  updateShadow() {
+    const targetTime = this.elapsedTime - 3.0;
+    if (targetTime < 0 || this.playerHistory.length === 0) {
+      this.shadow.active = false;
+      return;
+    }
+
+    let chosen = this.playerHistory[0];
+    for (const entry of this.playerHistory) {
+      if (entry.t <= targetTime) chosen = entry;
+      else break;
+    }
+
+    this.shadow.x = chosen.x;
+    this.shadow.y = chosen.y;
+    this.shadow.active = true;
+
+    // Player-shadow collision detection
+    const dist = Math.hypot(this.player.x - this.shadow.x, this.player.y - this.shadow.y);
+    if (dist < this.player.radius + this.shadow.radius) {
+      this.setState(GAME_STATES.GAME_OVER);
+    }
   }
 
   generateLightningBolt() {
@@ -466,6 +506,7 @@ class FresnelGame {
     this.renderWavePaths(ctx);
     this.renderOpticalNodes(ctx);
     this.renderOpticalElements(ctx);
+    this.renderShadow(ctx);
     this.renderPlayer(ctx);
     this.renderSeaFog(ctx);
 
@@ -976,6 +1017,31 @@ class FresnelGame {
       else if (opt.type === "prism") this.drawPrism(ctx, opt.x, opt.y, 56, opt.angle);
       else if (opt.type === "mirror") this.drawMirror(ctx, opt.x, opt.y, 70, opt.angle);
     }
+  }
+
+  renderShadow(ctx) {
+    if (this.state !== GAME_STATES.PLAYING && this.state !== GAME_STATES.PAUSED) return;
+    if (!this.shadow.active) return;
+
+    const s = this.shadow;
+    const pulse = 1 + 0.15 * Math.sin(this.animTime * 8);
+    ctx.save();
+    ctx.fillStyle = "rgba(127, 29, 29, 0.85)";
+    ctx.strokeStyle = "#f87171";
+    ctx.lineWidth = 2;
+    ctx.shadowColor = "#ef4444";
+    ctx.shadowBlur = 16;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.radius * pulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#fca5a5";
+    ctx.font = "700 10px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("SHADOW (3s)", s.x, s.y - s.radius - 8);
+    ctx.restore();
   }
 
   renderPlayer(ctx) {
