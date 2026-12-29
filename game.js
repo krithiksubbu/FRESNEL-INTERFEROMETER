@@ -74,6 +74,9 @@ class FresnelGame {
     this.fogIntensity = 0.4;
     this.playerHistory = [];
     this.shadow = { x: 0, y: 0, radius: 13, active: false };
+    this.particles = [];
+    this.isMuted = false;
+    this.audioCtx = null;
 
     this.bindEvents();
     this.resizeCanvas();
@@ -84,7 +87,14 @@ class FresnelGame {
   bindEvents() {
     window.addEventListener("resize", () => this.resizeCanvas());
 
-    document.getElementById("btn-start").addEventListener("click", () => this.startGame());
+    document.getElementById("btn-start").addEventListener("click", () => this.startGame(0));
+    document.querySelectorAll(".stage-btn").forEach((btn) => {
+      btn.addEventListener("click", () => this.startGame(Number(btn.dataset.stage)));
+    });
+    document.getElementById("btn-mute").addEventListener("click", (e) => {
+      this.isMuted = !this.isMuted;
+      e.target.textContent = this.isMuted ? "UNMUTE" : "MUTE";
+    });
     document.getElementById("btn-pause").addEventListener("click", () => this.togglePause());
     document.getElementById("btn-resume").addEventListener("click", () => this.togglePause());
 
@@ -244,12 +254,34 @@ class FresnelGame {
     }
   }
 
-  startGame() {
-    this.currentLevelIndex = 0;
+  startGame(startIndex = 0) {
+    this.initAudio();
+    this.currentLevelIndex = startIndex;
     this.score = 0;
     this.elapsedTime = 0;
     this.loadLevel(this.currentLevelIndex);
     this.setState(GAME_STATES.PLAYING);
+  }
+
+  initAudio() {
+    if (this.audioCtx) return;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    this.audioCtx = new AudioCtx();
+  }
+
+  playTone(freq, duration = 0.08, type = "sine") {
+    if (this.isMuted || !this.audioCtx) return;
+    const osc = this.audioCtx.createOscillator();
+    const gain = this.audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.06, this.audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, this.audioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(this.audioCtx.destination);
+    osc.start();
+    osc.stop(this.audioCtx.currentTime + duration);
   }
 
   restartGame() {
@@ -342,6 +374,7 @@ class FresnelGame {
     this.updatePlayer(dt);
     this.updateShadow();
     this.updateSelectedSplitter(dt);
+    this.updateParticles(dt);
     this.checkInterferenceObjective(dt);
     this.updateHud();
   }
@@ -359,6 +392,8 @@ class FresnelGame {
       if (this.lockTimer >= 1.2) {
         const energyBonus = Math.round(this.energy * 2);
         this.score += 250 + energyBonus;
+        this.playTone(660, 0.2, "triangle");
+        this.spawnParticles(this.width * 0.84, this.height * 0.5, "#34d399", 18);
         if (this.currentLevelIndex + 1 < LEVELS.length) {
           this.setState(GAME_STATES.LEVEL_COMPLETE);
         } else {
@@ -510,6 +545,7 @@ class FresnelGame {
     this.renderOpticalElements(ctx);
     this.renderShadow(ctx);
     this.renderPlayer(ctx);
+    this.renderParticles(ctx);
     this.renderSeaFog(ctx);
 
     if (this.state === GAME_STATES.PLAYING || this.state === GAME_STATES.PAUSED) {
@@ -1053,6 +1089,36 @@ class FresnelGame {
       else if (opt.type === "prism") this.drawPrism(ctx, opt.x, opt.y, 56, opt.angle);
       else if (opt.type === "mirror") this.drawMirror(ctx, opt.x, opt.y, 70, opt.angle);
     }
+  }
+
+  spawnParticles(x, y, color, count = 12) {
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 40 + Math.random() * 110;
+      this.particles.push({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life: 0.7, color });
+    }
+  }
+
+  updateParticles(dt) {
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+      if (p.life <= 0) this.particles.splice(i, 1);
+    }
+  }
+
+  renderParticles(ctx) {
+    ctx.save();
+    for (const p of this.particles) {
+      ctx.globalAlpha = Math.max(0, p.life);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   renderShadow(ctx) {

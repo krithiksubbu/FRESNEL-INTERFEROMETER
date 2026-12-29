@@ -24,6 +24,7 @@
         <span class="hud-item">FOG <strong id="hud-fog">LOW</strong></span>
       </div>
       <div class="hud-right">
+        <button id="btn-mute" class="hud-btn" type="button">MUTE</button>
         <button id="btn-pause" class="hud-btn" type="button">PAUSE</button>
         <button id="btn-restart-hud" class="hud-btn" type="button">RESTART</button>
       </div>
@@ -37,6 +38,13 @@
         <p class="subtitle">
           Align coherent light beams, mirrors, and biprisms to produce constructive interference fringes.
         </p>
+        <div class="stage-select" style="margin-bottom: 18px; display: flex; gap: 8px; justify-content: center;">
+          <button class="hud-btn stage-btn" data-stage="0" type="button">L1</button>
+          <button class="hud-btn stage-btn" data-stage="1" type="button">L2</button>
+          <button class="hud-btn stage-btn" data-stage="2" type="button">L3</button>
+          <button class="hud-btn stage-btn" data-stage="3" type="button">L4</button>
+          <button class="hud-btn stage-btn" data-stage="4" type="button">L5</button>
+        </div>
         <button id="btn-start" class="primary-btn" type="button">START EXPERIMENT</button>
       </div>
     </div>
