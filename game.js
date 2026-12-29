@@ -304,6 +304,8 @@ class FresnelGame {
     this.renderOceanAndSky(ctx);
     this.renderLighthouseChamber(ctx);
     this.renderWaterChannels(ctx);
+    this.renderWavePaths(ctx);
+    this.renderOpticalNodes(ctx);
     this.renderOpticalElements(ctx);
     this.renderPlayer(ctx);
 
@@ -312,6 +314,16 @@ class FresnelGame {
       ctx.fillStyle = "rgba(226, 232, 240, 0.78)";
       ctx.font = "600 14px Segoe UI, sans-serif";
       ctx.fillText(`LEVEL ${level.id}: ${level.name.toUpperCase()}`, 24, this.height - 24);
+
+      if (level.id === 1) {
+        ctx.fillStyle = "rgba(56, 189, 248, 0.92)";
+        ctx.font = "600 13px Segoe UI, sans-serif";
+        ctx.fillText(
+          "TUTORIAL: Click the Mirror or Prism and rotate (Q/E or Scroll) to align constructive interference!",
+          24,
+          this.height - 46
+        );
+      }
 
       ctx.textAlign = "right";
       ctx.fillStyle = "rgba(148, 163, 184, 0.85)";
@@ -418,6 +430,105 @@ class FresnelGame {
     ctx.strokeStyle = "#475569";
     ctx.lineWidth = 2;
     ctx.strokeRect(padX - 10, bottomY - 14, chamberW + 20, 22);
+    ctx.restore();
+  }
+
+  getInterferenceFactor() {
+    const prism = this.optics.find((o) => o.type === "prism");
+    const mirror = this.optics.find((o) => o.type === "mirror");
+    const phase = (prism ? prism.angle * 2 : 0) + (mirror ? (mirror.angle + Math.PI / 6) * 2 : 0);
+    return Math.cos(phase); // +1 constructive, -1 destructive cancellation
+  }
+
+  renderOpticalNodes(ctx) {
+    const w = this.width;
+    const cy = this.height * 0.5;
+    const factor = this.getInterferenceFactor();
+
+    // Node A: Coherent Source
+    this.drawNode(ctx, w * 0.16, cy, "SOURCE", "#38bdf8", 1);
+
+    // Node B: Detector (bright on constructive, dim on cancellation)
+    const detColor = factor > 0.75 ? "#34d399" : factor < -0.3 ? "#f87171" : "#fbbf24";
+    this.drawNode(ctx, w * 0.84, cy, "DETECTOR", detColor, Math.max(0.2, (factor + 1) * 0.5));
+  }
+
+  drawNode(ctx, x, y, label, color, intensity) {
+    ctx.save();
+    // Ripple effect
+    const rippleR = 18 + ((this.animTime * 28) % 24);
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = Math.max(0, 0.55 * (1 - (rippleR - 18) / 24) * intensity);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(x, y, rippleR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = color;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 16 * intensity;
+    ctx.beginPath();
+    ctx.arc(x, y, 12, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "700 11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(label, x, y + 28);
+    ctx.restore();
+  }
+
+  renderWavePaths(ctx) {
+    const w = this.width;
+    const cy = this.height * 0.5;
+    const factor = this.getInterferenceFactor();
+
+    const srcX = w * 0.16;
+    const splitX = w * 0.48;
+    const prismX = w * 0.64;
+    const mirX = w * 0.72;
+    const detX = w * 0.84;
+
+    // Path 1: Direct reference wave
+    this.drawDirectionalWave(ctx, srcX, cy, detX, cy, "#38bdf8", 0.8);
+
+    // Path 2: Split wave -> Prism -> Mirror -> Detector
+    this.drawDirectionalWave(ctx, splitX, cy, splitX, cy - 110, "#34d399", 0.7);
+    this.drawDirectionalWave(ctx, splitX, cy - 110, prismX, cy - 110, "#34d399", 0.7);
+    this.drawDirectionalWave(ctx, prismX, cy - 110, mirX, cy, "#c4b5fd", 0.7);
+
+    // Combined interference output
+    const outAlpha = Math.max(0.12, (factor + 1) * 0.5);
+    const outColor = factor > 0.75 ? "#34d399" : factor < -0.3 ? "#f87171" : "#38bdf8";
+    this.drawDirectionalWave(ctx, mirX, cy, detX, cy, outColor, outAlpha);
+  }
+
+  drawDirectionalWave(ctx, x1, y1, x2, y2, color, alpha) {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([10, 8]);
+    ctx.lineDashOffset = -(this.animTime * 90);
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+
+    // Direction chevron at midpoint
+    const mx = (x1 + x2) * 0.5;
+    const my = (y1 + y2) * 0.5;
+    const ang = Math.atan2(y2 - y1, x2 - x1);
+    ctx.translate(mx, my);
+    ctx.rotate(ang);
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.moveTo(-5, -5);
+    ctx.lineTo(5, 0);
+    ctx.lineTo(-5, 5);
+    ctx.stroke();
     ctx.restore();
   }
 
