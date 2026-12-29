@@ -181,7 +181,9 @@ class FresnelGame {
 
     this.width = width;
     this.height = height;
-    this.initOpticsLayout();
+    if (this.optics.length === 0) {
+      this.initOpticsLayout();
+    }
   }
 
   getChamberBounds() {
@@ -359,6 +361,7 @@ class FresnelGame {
     if (this.lightningAlpha > 0) {
       this.lightningAlpha = Math.max(0, this.lightningAlpha - dt * 2.4);
     }
+    this.updateParticles(dt);
 
     if (this.state !== GAME_STATES.PLAYING) return;
 
