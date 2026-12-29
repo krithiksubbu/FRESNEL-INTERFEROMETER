@@ -609,6 +609,20 @@ class FresnelGame {
       }
     }
 
+    // Ocean storm rain streaks
+    ctx.save();
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 0; i < 45; i++) {
+      const rx = ((i * 97 + this.animTime * 220) % (w + 100)) - 50;
+      const ry = ((i * 61 + this.animTime * 480) % (h * 0.72));
+      ctx.moveTo(rx, ry);
+      ctx.lineTo(rx - 8, ry + 18);
+    }
+    ctx.stroke();
+    ctx.restore();
+
     // Animated ocean waves
     const waveLayers = [
       { yBase: h * 0.68, amp: 8, freq: 0.012, speed: 1.1, color: "#0b2239" },
@@ -662,6 +676,26 @@ class FresnelGame {
       ctx.lineTo(mx, bottomY);
       ctx.stroke();
     }
+
+    // Rotating Fresnel Beacon Beam sweeping from chamber apex
+    ctx.save();
+    const apexX = w * 0.5;
+    const apexY = topY + 12;
+    const sweepAngle = Math.sin(this.animTime * 0.45) * 0.55;
+    ctx.translate(apexX, apexY);
+    ctx.rotate(sweepAngle);
+    const beamGrad = ctx.createLinearGradient(0, 0, 0, -260);
+    beamGrad.addColorStop(0, "rgba(253, 224, 71, 0.24)");
+    beamGrad.addColorStop(1, "rgba(253, 224, 71, 0)");
+    ctx.fillStyle = beamGrad;
+    ctx.beginPath();
+    ctx.moveTo(-14, 0);
+    ctx.lineTo(-140, -260);
+    ctx.lineTo(140, -260);
+    ctx.lineTo(14, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
 
     // Stone/iron floor deck
     ctx.fillStyle = "#1e293b";
@@ -1071,6 +1105,13 @@ class FresnelGame {
     ctx.beginPath();
     ctx.ellipse(0, 0, width * 0.5, height * 0.5, 0, 0, Math.PI * 2);
     ctx.fill();
+    ctx.stroke();
+
+    // Concentric Fresnel stepped-lens rings
+    ctx.strokeStyle = "rgba(186, 230, 253, 0.45)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, width * 0.28, height * 0.34, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   }
