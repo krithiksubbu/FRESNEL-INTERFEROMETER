@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>G1213 — Fresnel Interferometer</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- HUD (visible during playing / paused) -->
+    <div id="hud" class="hidden">
+      <div class="hud-left">
+        <span class="hud-item">LEVEL <strong id="hud-level">1 / 5</strong></span>
+        <span class="hud-item">SCORE <strong id="hud-score">0</strong></span>
+      </div>
+      <div class="hud-center">
+        <span class="hud-item">TIME <strong id="hud-timer">00:00</strong></span>
+      </div>
+      <div class="hud-right">
+        <button id="btn-pause" class="hud-btn" type="button">PAUSE</button>
+        <button id="btn-restart-hud" class="hud-btn" type="button">RESTART</button>
+      </div>
+    </div>
+
+    <!-- Title / Start Screen -->
+    <div id="screen-start" class="overlay">
+      <div class="panel">
+        <div class="badge">G1213 // OPTICS LAB</div>
+        <h1>FRESNEL INTERFEROMETER</h1>
+        <p class="subtitle">
+          Align coherent light beams, mirrors, and biprisms to produce constructive interference fringes.
+        </p>
+        <button id="btn-start" class="primary-btn" type="button">START EXPERIMENT</button>
+      </div>
+    </div>
+
+    <!-- Pause Screen -->
+    <div id="screen-pause" class="overlay hidden">
+      <div class="panel">
+        <h2>EXPERIMENT PAUSED</h2>
+        <div class="btn-group">
+          <button id="btn-resume" class="primary-btn" type="button">RESUME</button>
+          <button id="btn-restart-pause" class="secondary-btn" type="button">RESTART</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Win Screen -->
+    <div id="screen-win" class="overlay hidden">
+      <div class="panel">
+        <div class="badge success">CALIBRATION COMPLETE</div>
+        <h2>INTERFERENCE LOCKED</h2>
+        <p class="stats">Final Score: <strong id="win-score">0</strong> | Time: <strong id="win-time">00:00</strong></p>
+        <button id="btn-restart-win" class="primary-btn" type="button">PLAY AGAIN</button>
+      </div>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div id="screen-gameover" class="overlay hidden">
+      <div class="panel">
+        <div class="badge danger">BEAM LOST</div>
+        <h2>EXPERIMENT FAILED</h2>
+        <p class="stats">Score: <strong id="gameover-score">0</strong></p>
+        <button id="btn-restart-gameover" class="primary-btn" type="button">TRY AGAIN</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
