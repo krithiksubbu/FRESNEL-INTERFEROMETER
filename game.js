@@ -462,6 +462,7 @@ class FresnelGame {
     this.renderOceanAndSky(ctx);
     this.renderLighthouseChamber(ctx);
     this.renderWaterChannels(ctx);
+    this.renderRefractionBands(ctx);
     this.renderWavePaths(ctx);
     this.renderOpticalNodes(ctx);
     this.renderOpticalElements(ctx);
@@ -630,13 +631,60 @@ class FresnelGame {
     ctx.restore();
   }
 
+  getRefractionBands() {
+    const w = this.width;
+    const bands = [];
+    const count = this.currentLevelIndex >= 2 ? 3 : 2;
+    for (let i = 0; i < count; i++) {
+      const span = w * 0.65;
+      const x = w * 0.18 + ((this.animTime * (22 + i * 9) + i * (span / count)) % span);
+      bands.push({ x, width: 34, shift: (i % 2 === 0 ? 1 : -1) * 0.35 });
+    }
+    return bands;
+  }
+
+  getRefractionShift() {
+    const bands = this.getRefractionBands();
+    const splitter = this.optics.find((o) => o.type === "splitter");
+    const sx = splitter ? splitter.x : this.width * 0.44;
+    let totalShift = 0;
+    for (const b of bands) {
+      if (Math.abs(b.x - sx) < b.width + 40) {
+        totalShift += b.shift;
+      }
+    }
+    return totalShift;
+  }
+
+  renderRefractionBands(ctx) {
+    const h = this.height;
+    const bands = this.getRefractionBands();
+    ctx.save();
+    for (const b of bands) {
+      const grad = ctx.createLinearGradient(b.x - b.width * 0.5, 0, b.x + b.width * 0.5, 0);
+      grad.addColorStop(0, "rgba(196, 181, 253, 0)");
+      grad.addColorStop(0.5, "rgba(196, 181, 253, 0.18)");
+      grad.addColorStop(1, "rgba(196, 181, 253, 0)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(b.x - b.width * 0.5, 72, b.width, h - 140);
+
+      // Refraction indicator
+      ctx.fillStyle = "rgba(196, 181, 253, 0.75)";
+      ctx.font = "600 10px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("REFRACT", b.x, 94);
+    }
+    ctx.restore();
+  }
+
   getInterferenceFactor() {
     const splitter = this.optics.find((o) => o.type === "splitter");
     const prisms = this.optics.filter((o) => o.type === "prism");
     const mirror = this.optics.find((o) => o.type === "mirror");
     const pathOffset = splitter ? (splitter.x - this.width * 0.44) * 0.015 : 0;
     const prismPhase = prisms.reduce((acc, p) => acc + p.angle * 1.5, 0);
-    const phase = pathOffset + prismPhase + (mirror ? (mirror.angle + Math.PI / 6) * 2 : 0);
+    const refractPhase = this.getRefractionShift();
+    const phase = pathOffset + prismPhase + refractPhase + (mirror ? (mirror.angle + Math.PI / 6) * 2 : 0);
     return Math.cos(phase); // +1 constructive, -1 destructive cancellation
   }
 
@@ -773,8 +821,16 @@ class FresnelGame {
     const mirY = mirror ? mirror.y : cy;
     const detX = w * 0.84;
 
-    // Path 1: Direct reference wave
-    this.drawDirectionalWave(ctx, srcX, cy, detX, cy, "#38bdf8", 0.8);
+    // Path 1: Direct reference wave (distorted when overlapping refraction bands)
+    const refractShift = this.getRefractionShift();
+    if (Math.abs(refractShift) > 0.01) {
+      const midX = (srcX + detX) * 0.5;
+      const deflectY = cy + refractShift * 26;
+      this.drawDirectionalWave(ctx, srcX, cy, midX, deflectY, "#38bdf8", 0.8);
+      this.drawDirectionalWave(ctx, midX, deflectY, detX, cy, "#38bdf8", 0.8);
+    } else {
+      this.drawDirectionalWave(ctx, srcX, cy, detX, cy, "#38bdf8", 0.8);
+    }
 
     // Path 2: Split wave -> Prism 1 -> Prism 2 -> Mirror -> Detector
     this.drawDirectionalWave(ctx, splitX, splitY, splitX, p1Y, "#34d399", 0.7);
