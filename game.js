@@ -56,6 +56,8 @@ class FresnelGame {
     this.optics = [];
     this.selectedOptic = null;
     this.hoveredOptic = null;
+    this.isDraggingOptic = false;
+    this.moveFeedback = { valid: true, message: "" };
 
     this.bindEvents();
     this.resizeCanvas();
@@ -95,7 +97,11 @@ class FresnelGame {
       const rect = this.canvas.getBoundingClientRect();
       this.mouse.x = e.clientX - rect.left;
       this.mouse.y = e.clientY - rect.top;
-      this.hoveredOptic = this.findOpticAt(this.mouse.x, this.mouse.y);
+      if (this.isDraggingOptic && this.selectedOptic && this.selectedOptic.type === "splitter") {
+        this.tryMoveSplitter(this.mouse.x, this.mouse.y);
+      } else {
+        this.hoveredOptic = this.findOpticAt(this.mouse.x, this.mouse.y);
+      }
     });
 
     this.canvas.addEventListener("mousedown", (e) => {
@@ -104,6 +110,13 @@ class FresnelGame {
       const mx = e.clientX - rect.left;
       const my = e.clientY - rect.top;
       this.selectedOptic = this.findOpticAt(mx, my);
+      if (this.selectedOptic && this.selectedOptic.type === "splitter") {
+        this.isDraggingOptic = true;
+      }
+    });
+
+    window.addEventListener("mouseup", () => {
+      this.isDraggingOptic = false;
     });
 
     this.canvas.addEventListener(
@@ -246,7 +259,52 @@ class FresnelGame {
 
     this.elapsedTime += dt;
     this.updatePlayer(dt);
+    this.updateSelectedSplitter(dt);
     this.updateHud();
+  }
+
+  updateSelectedSplitter(dt) {
+    if (!this.selectedOptic || this.selectedOptic.type !== "splitter") return;
+    let dx = 0;
+    let dy = 0;
+    if (this.keys.has("j")) dx -= 1;
+    if (this.keys.has("l")) dx += 1;
+    if (this.keys.has("i")) dy -= 1;
+    if (this.keys.has("k")) dy += 1;
+    if (dx !== 0 || dy !== 0) {
+      const speed = 180;
+      this.tryMoveSplitter(this.selectedOptic.x + dx * speed * dt, this.selectedOptic.y + dy * speed * dt);
+    }
+  }
+
+  tryMoveSplitter(targetX, targetY) {
+    const splitter = this.selectedOptic;
+    if (!splitter || splitter.type !== "splitter") return;
+
+    const b = this.getChamberBounds();
+    const margin = splitter.radius + 16;
+    const inBounds =
+      targetX >= b.left + margin &&
+      targetX <= b.right - margin &&
+      targetY >= b.top + margin &&
+      targetY <= b.bottom - margin;
+
+    let overlaps = false;
+    for (const opt of this.optics) {
+      if (opt === splitter) continue;
+      if (Math.hypot(targetX - opt.x, targetY - opt.y) < splitter.radius + opt.radius + 8) {
+        overlaps = true;
+        break;
+      }
+    }
+
+    if (inBounds && !overlaps) {
+      splitter.x = targetX;
+      splitter.y = targetY;
+      this.moveFeedback = { valid: true, message: "VALID" };
+    } else {
+      this.moveFeedback = { valid: false, message: "INVALID POSITION" };
+    }
   }
 
   updatePlayer(dt) {
@@ -485,24 +543,31 @@ class FresnelGame {
     const cy = this.height * 0.5;
     const factor = this.getInterferenceFactor();
 
+    const splitter = this.optics.find((o) => o.type === "splitter");
+    const prism = this.optics.find((o) => o.type === "prism");
+    const mirror = this.optics.find((o) => o.type === "mirror");
+
     const srcX = w * 0.16;
-    const splitX = w * 0.48;
-    const prismX = w * 0.64;
-    const mirX = w * 0.72;
+    const splitX = splitter ? splitter.x : w * 0.48;
+    const splitY = splitter ? splitter.y : cy;
+    const prismX = prism ? prism.x : w * 0.64;
+    const prismY = prism ? prism.y : cy - 110;
+    const mirX = mirror ? mirror.x : w * 0.72;
+    const mirY = mirror ? mirror.y : cy;
     const detX = w * 0.84;
 
     // Path 1: Direct reference wave
     this.drawDirectionalWave(ctx, srcX, cy, detX, cy, "#38bdf8", 0.8);
 
     // Path 2: Split wave -> Prism -> Mirror -> Detector
-    this.drawDirectionalWave(ctx, splitX, cy, splitX, cy - 110, "#34d399", 0.7);
-    this.drawDirectionalWave(ctx, splitX, cy - 110, prismX, cy - 110, "#34d399", 0.7);
-    this.drawDirectionalWave(ctx, prismX, cy - 110, mirX, cy, "#c4b5fd", 0.7);
+    this.drawDirectionalWave(ctx, splitX, splitY, splitX, prismY, "#34d399", 0.7);
+    this.drawDirectionalWave(ctx, splitX, prismY, prismX, prismY, "#34d399", 0.7);
+    this.drawDirectionalWave(ctx, prismX, prismY, mirX, mirY, "#c4b5fd", 0.7);
 
     // Combined interference output
     const outAlpha = Math.max(0.12, (factor + 1) * 0.5);
     const outColor = factor > 0.75 ? "#34d399" : factor < -0.3 ? "#f87171" : "#38bdf8";
-    this.drawDirectionalWave(ctx, mirX, cy, detX, cy, outColor, outAlpha);
+    this.drawDirectionalWave(ctx, mirX, mirY, detX, cy, outColor, outAlpha);
   }
 
   drawDirectionalWave(ctx, x1, y1, x2, y2, color, alpha) {
@@ -566,13 +631,30 @@ class FresnelGame {
   renderOpticalElements(ctx) {
     for (const opt of this.optics) {
       if (opt === this.selectedOptic || opt === this.hoveredOptic) {
+        const isInvalid = opt === this.selectedOptic && opt.type === "splitter" && !this.moveFeedback.valid;
         ctx.save();
-        ctx.strokeStyle = opt === this.selectedOptic ? "#38bdf8" : "rgba(125, 211, 252, 0.45)";
+        ctx.strokeStyle = isInvalid
+          ? "#f87171"
+          : opt === this.selectedOptic
+          ? "#38bdf8"
+          : "rgba(125, 211, 252, 0.45)";
         ctx.lineWidth = opt === this.selectedOptic ? 2.5 : 1.5;
         ctx.setLineDash([5, 4]);
         ctx.beginPath();
         ctx.arc(opt.x, opt.y, opt.radius + 8, 0, Math.PI * 2);
         ctx.stroke();
+
+        // Position & feedback indicator for selected wave-splitter
+        if (opt === this.selectedOptic && opt.type === "splitter") {
+          ctx.setLineDash([]);
+          ctx.fillStyle = isInvalid ? "#f87171" : "#34d399";
+          ctx.font = "600 11px Segoe UI, sans-serif";
+          ctx.textAlign = "center";
+          const label = isInvalid
+            ? this.moveFeedback.message
+            : `(${Math.round(opt.x)}, ${Math.round(opt.y)})`;
+          ctx.fillText(label, opt.x, opt.y - opt.radius - 14);
+        }
         ctx.restore();
       }
 
